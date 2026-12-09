@@ -11,16 +11,14 @@
               &total=30 (número de días; por defecto 30)
   -->
   <style>
-    html, body { margin: 0; background: transparent; overflow: hidden; }
-    .ovl {
-      display: inline-flex; align-items: baseline; gap: 14px;
-      padding: 14px 24px; background: #000; color: #fff;
-      border: 2px solid #fff; border-radius: 14px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      font-weight: 800; font-size: 56px; line-height: 1; letter-spacing: -.01em;
-    }
-    .ovl span { font-weight: 600; opacity: .45; }
-    .msg { font-size: 16px; font-weight: 500; line-height: 1.4; max-width: 420px; letter-spacing: 0; }
+    html, body { margin: 0; background: transparent; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow: hidden; }
+    .ovl { display: inline-block; padding: 18px 22px; background: rgba(0,0,0,.72); border: 2px solid #fff; border-radius: 16px; min-width: 300px; box-sizing: border-box; }
+    .top { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; opacity: .7; }
+    .day { font-size: 56px; font-weight: 800; line-height: 1; margin: 6px 0 12px; letter-spacing: -.01em; }
+    .day span { opacity: .45; font-weight: 600; }
+    .bar { height: 4px; background: rgba(255,255,255,.25); border-radius: 2px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: #fff; }
+    .msg { font-size: 16px; max-width: 420px; line-height: 1.4; }
   </style>
 </head>
 <body>
@@ -45,7 +43,9 @@
         const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
         const day1 = new Date(+m[1], +m[2] - 1, +m[3]);
         const day = Math.min(total, Math.max(1, Math.round((today - day1) / 86400000) + 1));
-        el.innerHTML = `${en ? "DAY" : "DÍA"} ${day}<span>/ ${total}</span>`;
+        el.innerHTML = `<div class="top">${en ? "Savior run" : "Ruta Savior"}</div>
+          <div class="day">${en ? "DAY" : "DÍA"} ${day}<span> / ${total}</span></div>
+          <div class="bar"><i style="width:${day / total * 100}%"></i></div>`;
       }
 
       render();

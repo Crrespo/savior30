@@ -1,5 +1,5 @@
 // Cambia la versión cada vez que subas cambios para que el móvil se actualice.
-const CACHE = "savior30-v3";
+const CACHE = "savior30-v4";
 const FILES = ["./", "index.html", "style.css", "app.js", "core.js", "i18n.js", "data.js", "data-en.js", "overlay.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
