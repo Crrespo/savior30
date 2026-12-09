@@ -9,16 +9,18 @@ App mínima (fondo negro, texto blanco) para seguir la ruta del final **Savior**
 - Start screen with **test mode** (day simulator) and a big **START 30 DAYS** button with confirmation.
 - The counter goes by the day you pressed START, even if the app is closed.
 - Check tasks day by day. If you get ahead, tap **«Already done»** on a future day and pick the day you finished it: the rest of the calendar is rearranged and you gain Terminal days.
-- **OBS overlay** (`overlay.html`) showing the current day, today's objectives and total objectives, synced live with the app through ntfy.sh.
+- **OBS overlay** (`overlay.html`) that shows the current day.
 - Works offline and installs on your phone. Backup export/import in Settings.
 
 ## OBS overlay
 
-1. In the app: **Settings → OBS overlay → Turn on OBS sync**, then **Copy link**.
-2. In OBS: **Sources → + → Browser**, paste the link as the URL, width 400, height 260.
-3. Every checkbox you tick in the app updates the overlay within a couple of seconds.
+`overlay.html` only shows the day (DÍA X / 30). It doesn't need the app.
 
-The link contains a random code: anyone who has it can see your progress, so don't share it. **Generate a new link** creates a new one.
+Muestra solo el día. No depende de la app.
+
+1. In OBS: **Sources → + → Browser**.
+2. URL: `https://<user>.github.io/savior30/overlay.html?inicio=YYYY-MM-DD` (the date of Day 1 / la fecha del Día 1). Add `&lang=en` for «DAY».
+3. Width 400, height 120.
 
 ## Update the GitHub Pages site / Actualizar la web
 
@@ -33,6 +35,6 @@ When you change files in the future, bump the version in `sw.js` (`savior30-v2` 
 
 - `data.js` / `data-en.js`: the plan in Spanish / English (same order in both).
 - `i18n.js`: interface texts.
-- `core.js`: shared logic (day counter, rearranging, overlay sync).
+- `core.js`: shared logic (day counter, rearranging).
 - `app.js`: the app. `overlay.html`: the OBS overlay.
 - `index.html`, `style.css`, `manifest.webmanifest`, `sw.js`, `icons/`.

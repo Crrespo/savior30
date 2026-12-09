@@ -263,13 +263,6 @@
       </div>
       ${mode === "test" ? `<button class="full" id="exitTest">${L.exitTest}</button><button class="full" id="wipeTest">${L.wipeTest}</button>` : `<button class="full" id="goTest">${L.goTest}</button>`}
 
-      <div class="label" style="margin-top:22px">${L.obs}</div>
-      <p class="small muted">${L.obsHelp}</p>
-      <button class="full" id="syncToggle" style="${sync.on ? "background:#fff;color:#000;font-weight:700" : ""}">${sync.on ? L.obsOn : L.obsOff}</button>
-      ${sync.on ? `<textarea id="ovl" readonly style="min-height:70px">${esc(overlayUrl())}</textarea>
-        <div class="actions" style="margin-top:0"><button id="copyOvl">${L.obsCopy}</button><button id="sendNow">${L.obsSend}</button></div>
-        <button class="full" id="newTopic">${L.obsNew}</button>` : ""}
-
       <div class="label" style="margin-top:22px">${L.backup}</div>
       <p class="small muted">${L.backupHelp}</p>
       <textarea id="bk">${esc(JSON.stringify(mode === "test" ? S : real))}</textarea>
@@ -281,20 +274,6 @@
     if ($("goTest")) $("goTest").onclick = () => { mode = "test"; S = Object.assign(C.blank(), store.get(KEY.test, {})); sel = null; save(); render(); };
     if ($("exitTest")) $("exitTest").onclick = () => { mode = real.start ? "real" : null; S = real; sel = null; store.set(KEY.mode, mode); tab = "dia"; pushSync(); render(); };
     if ($("wipeTest")) $("wipeTest").onclick = async () => { if (await ask({ title: L.wipeTestT, text: L.wipeTestQ, ok: L.wipe })) { S = C.blank(); save(); sel = null; render(); } };
-    $("syncToggle").onclick = () => {
-      sync.on = !sync.on;
-      if (sync.on && !sync.topic) sync.topic = newTopic();
-      store.set(KEY.sync, sync); pushSync(true); render();
-    };
-    if ($("copyOvl")) $("copyOvl").onclick = async () => {
-      try { await navigator.clipboard.writeText(overlayUrl()); } catch { $("ovl").select(); document.execCommand("copy"); }
-      $("copyOvl").textContent = L.obsCopied;
-    };
-    if ($("sendNow")) $("sendNow").onclick = async () => { await pushSync(true); $("sendNow").textContent = L.obsSent; };
-    if ($("newTopic")) $("newTopic").onclick = async () => {
-      if (!(await ask({ title: L.obsNew, text: L.obsNewQ }))) return;
-      sync.topic = newTopic(); store.set(KEY.sync, sync); pushSync(true); render();
-    };
     $("imp").onclick = async () => {
       let data; try { data = JSON.parse($("bk").value); } catch { await ask({ title: L.error, text: L.importErr, cancel: null }); return; }
       if (!(await ask({ title: L.import, text: L.importQ, ok: L.import }))) return;
