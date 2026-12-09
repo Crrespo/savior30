@@ -1,9 +1,8 @@
 (() => {
   "use strict";
-  const PLAN = window.PLAN, TERM = window.TERMINAL, EVID = window.EVIDENCIAS, TIMERS = window.TIMERS;
-  const TOTAL = 30;
-  const N = PLAN.length; // días de progreso (20)
-  const KEY = { real: "savior30-real", test: "savior30-test", mode: "savior30-mode" };
+  const C = window.Core;
+  const TOTAL = C.TOTAL;
+  const KEY = { real: "savior30-real", test: "savior30-test", mode: "savior30-mode", lang: "savior30-lang", sync: "savior30-sync" };
 
   // ---------- almacenamiento ----------
   const store = {
@@ -11,49 +10,42 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
     del(k) { try { localStorage.removeItem(k); } catch {} }
   };
-  const blank = () => ({ start: null, sim: 1, checks: {}, done: {}, term: {}, evid: {}, savior: false });
 
-  let mode = store.get(KEY.mode, null); // "real" | "test" | null
-  const real = store.get(KEY.real, blank());
+  let lang = store.get(KEY.lang, (navigator.language || "es").toLowerCase().startsWith("es") ? "es" : "en");
+  if (!window.DATA[lang]) lang = "es";
+  let L = window.I18N[lang], D = window.DATA[lang];
+  const PLAN = () => D.PLAN;
+  const N = window.DATA.es.PLAN.length;
+
+  const real = Object.assign(C.blank(), store.get(KEY.real, {}));
   // Mientras el contador real no esté activo, la app siempre abre en la configuración.
-  mode = real.start == null ? null : "real";
-  let S = mode === "test" ? Object.assign(blank(), store.get(KEY.test, {})) : real;
+  let mode = real.start == null ? null : "real";
+  let S = real;
   let tab = "dia";
   let sel = null;
+  let sync = store.get(KEY.sync, { on: false, topic: null });
 
-  const save = () => { store.set(mode === "test" ? KEY.test : KEY.real, S); store.set(KEY.mode, mode); };
+  const newTopic = () => "savior30-" + Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, "0")).join("");
+  const overlayUrl = () => new URL(`overlay.html?t=${sync.topic}&lang=${lang}`, location.href).href;
 
-  // ---------- fechas ----------
-  const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
-  function today() {
-    if (mode === "test") return S.sim;
-    const ms = new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()) - parse(S.start);
-    return Math.max(1, Math.round(ms / 86400000) + 1);
+  let pubTimer = null;
+  function pushSync(now) {
+    if (!sync.on || !sync.topic || mode == null) return;
+    clearTimeout(pubTimer);
+    const send = () => C.publish(sync.topic, C.encode(S, mode, lang, PLAN()));
+    if (now) return send();
+    pubTimer = setTimeout(send, 600);
   }
-  const fmt = s => parse(s).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
+  const save = () => { store.set(mode === "test" ? KEY.test : KEY.real, S); store.set(KEY.mode, mode); pushSync(); };
+  const today = () => C.today(S, mode);
+  const fmt = s => C.parse(s).toLocaleDateString(L.locale, { day: "numeric", month: "long", year: "numeric" });
 
   // ---------- lógica ----------
   const itemKey = (b, j) => `${b}_${j}`;
   const blockComplete = b => S.done[b] != null;
-  function itemsDone(b) { return PLAN[b].items.filter((_, j) => S.checks[itemKey(b, j)]).length; }
+  const itemsDone = b => PLAN()[b].items.filter((_, j) => S.checks[itemKey(b, j)]).length;
+  const schedule = () => C.schedule(S, PLAN(), today());
 
-  // Reorganiza: los bloques hechos se quedan en el día en que los hiciste;
-  // los pendientes se colocan en orden, adelantándose lo que vayas adelantado
-  // y retrasándose si vas tarde (nunca antes de hoy, uno por día).
-  function schedule() {
-    const t = today();
-    let advance = 0;
-    for (let b = 0; b < N; b++) if (blockComplete(b)) advance = Math.max(advance, (b + 1) - S.done[b]);
-    const sched = [];
-    let prev = 0;
-    for (let b = 0; b < N; b++) {
-      if (blockComplete(b)) { sched[b] = S.done[b]; prev = Math.max(prev, S.done[b]); }
-      else { sched[b] = Math.max(b + 1 - advance, prev + 1, t); prev = sched[b]; }
-    }
-    const lastProg = Math.max(...sched);
-    return { sched, lastProg, advance };
-  }
   function dayInfo(d, sc) {
     const blocks = [];
     for (let b = 0; b < N; b++) if (sc.sched[b] === d) blocks.push(b);
@@ -67,22 +59,22 @@
     if (S.checks[k]) { delete S.checks[k]; delete S.done[b]; }
     else {
       S.checks[k] = true;
-      if (itemsDone(b) === PLAN[b].items.length && !blockComplete(b)) S.done[b] = Math.min(today(), TOTAL);
+      if (itemsDone(b) === PLAN()[b].items.length && !blockComplete(b)) S.done[b] = Math.min(today(), TOTAL);
     }
     save(); render();
   }
   function completeBlock(b, day) {
-    PLAN[b].items.forEach((_, j) => S.checks[itemKey(b, j)] = true);
+    PLAN()[b].items.forEach((_, j) => S.checks[itemKey(b, j)] = true);
     S.done[b] = day; save(); render();
   }
   function reopenBlock(b) {
-    PLAN[b].items.forEach((_, j) => delete S.checks[itemKey(b, j)]);
+    PLAN()[b].items.forEach((_, j) => delete S.checks[itemKey(b, j)]);
     delete S.done[b]; save(); render();
   }
 
   // ---------- modal ----------
   const modal = document.getElementById("modal");
-  function ask({ title, text, ok = "Aceptar", cancel = "Cancelar", extra = "" }) {
+  function ask({ title, text, ok = L.ok, cancel = L.cancel, extra = "" }) {
     return new Promise(res => {
       modal.innerHTML = `<div class="dialog"><h2>${title}</h2><p>${text}</p>${extra}
         <div class="actions">${cancel ? `<button data-a="0">${cancel}</button>` : ""}<button class="primary" data-a="1">${ok}</button></div></div>`;
@@ -101,36 +93,48 @@
   // ---------- pantallas ----------
   const app = document.getElementById("app");
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const langSwitch = () => `<div class="lang"><button data-lang="es" class="${lang === "es" ? "on" : ""}">ES</button><button data-lang="en" class="${lang === "en" ? "on" : ""}">EN</button></div>`;
+  function bindLang() {
+    app.querySelectorAll("[data-lang]").forEach(el => el.onclick = () => setLang(el.dataset.lang));
+  }
+  function setLang(l) {
+    if (l === lang) return;
+    lang = l; L = window.I18N[lang]; D = window.DATA[lang];
+    store.set(KEY.lang, lang); document.documentElement.lang = lang;
+    pushSync(); render();
+  }
 
   function renderSetup() {
     document.querySelector("nav")?.remove();
     app.innerHTML = `<div class="setup">
-      <div class="stack"><div class="label">Escape from Tarkov · Season 2</div><h1>SAVIOR · 30 DÍAS</h1>
-      <p class="muted small">El contador no está activo. Puedes probar la app sin gastar tus 30 días.</p></div>
-      <button class="big-btn" id="start">INICIAR<br>30 DÍAS</button>
-      <button id="test">Probar sin activar (modo prueba)</button>
+      ${langSwitch()}
+      <div class="stack"><div class="label">${L.subtitle}</div><h1>${L.title}</h1>
+      <p class="muted small">${L.notActive}</p></div>
+      <button class="big-btn" id="start">${L.startBtn}</button>
+      <button id="test">${L.testBtn}</button>
     </div>`;
+    bindLang();
     app.querySelector("#start").onclick = async () => {
-      const ok = await ask({ title: "¿Seguro que quieres empezar?", text: `El Día 1 será hoy, <b>${fmt(ymd(new Date()))}</b>. A partir de aquí los días pasan aunque cierres la app. Solo se puede deshacer borrando todo el progreso.`, ok: "Sí, empezar" });
+      const ok = await ask({ title: L.confirmStartT, text: L.confirmStart(fmt(C.ymd(new Date()))), ok: L.yesStart });
       if (!ok) return;
-      mode = "real"; S = real; S.start = ymd(new Date()); tab = "dia"; sel = null; save(); render();
+      mode = "real"; S = real; S.start = C.ymd(new Date()); tab = "dia"; sel = null; save(); render();
     };
     app.querySelector("#test").onclick = () => {
-      mode = "test"; S = Object.assign(blank(), store.get(KEY.test, {})); tab = "dia"; sel = null; save(); render();
+      mode = "test"; S = Object.assign(C.blank(), store.get(KEY.test, {})); tab = "dia"; sel = null; save(); render();
     };
   }
 
   function renderNav() {
     let nav = document.querySelector("nav");
     if (!nav) { nav = document.createElement("nav"); document.body.appendChild(nav); }
-    const tabs = [["dia", "Día"], ["evid", "Evidencias"], ["timers", "Timers"], ["ajustes", "Ajustes"]];
-    nav.innerHTML = tabs.map(([k, l]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("");
+    const keys = ["dia", "evid", "timers", "ajustes"];
+    nav.innerHTML = keys.map((k, i) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${L.tabs[i]}</button>`).join("");
     nav.onclick = e => { const t = e.target.dataset.t; if (t) { tab = t; render(); window.scrollTo(0, 0); } };
   }
 
   function testBanner() {
     if (mode !== "test") return "";
-    return `<div class="banner"><span>MODO PRUEBA · el contador real no está activo</span>
+    return `<div class="banner"><span>${L.testBanner}</span>
       <span class="ctrl"><button id="simm">−</button><b>D${S.sim}</b><button id="simp">+</button></span></div>`;
   }
   function bindBanner() {
@@ -141,34 +145,35 @@
 
   function renderDay() {
     const t = today(), sc = schedule();
+    const st = C.stats(S, mode, PLAN());
     if (sel == null) sel = Math.min(Math.max(t, 1), TOTAL);
     const progDone = Object.keys(S.done).length;
     const termDays = Math.max(0, TOTAL - sc.lastProg);
     let status;
-    if (S.savior) status = "SAVIOR conseguido";
-    else if (sc.lastProg > TOTAL) status = `Vas ${sc.lastProg - TOTAL} día(s) por encima del límite`;
-    else status = `${termDays} día(s) de Terminal${sc.advance ? ` · vas ${sc.advance} adelantado` : ""}`;
+    if (S.savior) status = L.saviorDone;
+    else if (sc.lastProg > TOTAL) status = L.overLimit(sc.lastProg - TOTAL);
+    else status = L.termDays(termDays) + (sc.advance ? L.ahead(sc.advance) : "");
 
     let chips = "";
     for (let d = 1; d <= TOTAL; d++) {
       const info = dayInfo(d, sc);
       const late = d < t && !info.done && !info.isTerm;
-      chips += `<button class="chip ${d === t ? "today" : ""} ${d === sel ? "sel" : ""} ${info.done ? "done" : ""} ${info.isTerm ? "term" : ""} ${late ? "late" : ""}" data-d="${d}"><small>${info.isTerm ? "TERM" : "DÍA"}</small>${d}</button>`;
+      chips += `<button class="chip ${d === t ? "today" : ""} ${d === sel ? "sel" : ""} ${info.done ? "done" : ""} ${info.isTerm ? "term" : ""} ${late ? "late" : ""}" data-d="${d}"><small>${info.isTerm ? L.term : L.day}</small>${d}</button>`;
     }
 
     const info = dayInfo(sel, sc);
-    let body = "";
-    if (sel > TOTAL) body = "";
-    else if (info.isTerm) body = terminalBlock(sel, t);
-    else if (!info.blocks.length) body = `<div class="block muted">Nada planificado este día.</div>`;
+    let body;
+    if (info.isTerm) body = terminalBlock(sel);
+    else if (!info.blocks.length) body = `<div class="block muted">${L.nothing}</div>`;
     else body = info.blocks.map(b => progressBlock(b, sel, t)).join("");
 
-    const outOfTime = t > TOTAL ? `<div class="banner">Han pasado los 30 días (hoy sería el día ${t}).</div>` : "";
+    const outOfTime = t > TOTAL ? `<div class="banner">${L.outOfTime(t)}</div>` : "";
 
     app.innerHTML = `<div class="wrap">${testBanner()}${outOfTime}
-      <div class="head"><div><div class="label">${mode === "test" ? "Prueba" : "Hoy"}</div><h1>DÍA ${Math.min(t, TOTAL)}<span class="muted"> / ${TOTAL}</span></h1></div>
-      <div class="small muted" style="text-align:right">${progDone}/${N} días de progreso<br>${status}</div></div>
-      <div class="bar"><i style="width:${(progDone / N) * 100}%"></i></div>
+      <div class="head"><div><div class="label">${mode === "test" ? L.testLabel : L.todayLabel}</div><h1>${L.day} ${Math.min(t, TOTAL)}<span class="muted"> / ${TOTAL}</span></h1></div>
+      <div class="small muted" style="text-align:right">${L.todayObj(st.todayDone, st.todayAll)} · ${L.totalObj(st.totalDone, st.totalAll)}<br>${status}</div></div>
+      <div class="bar"><i style="width:${(st.totalDone / st.totalAll) * 100}%"></i></div>
+      <div class="small muted">${L.progDays(progDone, N)}</div>
       <div class="strip" id="strip">${chips}</div>
       ${body}</div>`;
 
@@ -181,13 +186,13 @@
       const b = Number(el.dataset.complete);
       const max = Math.min(t, TOTAL);
       let opts = "";
-      for (let d = max; d >= 1; d--) opts += `<option value="${d}">Día ${d}${d === t ? " (hoy)" : ""}</option>`;
-      const day = await ask({ title: "Marcar como hecho", text: `¿Qué día terminaste «${esc(PLAN[b].fase)}»? Los días siguientes se reorganizan.`, ok: "Guardar", extra: `<select>${opts}</select>` });
+      for (let d = max; d >= 1; d--) opts += `<option value="${d}">${L.dayWord} ${d}${d === t ? L.todayTag : ""}</option>`;
+      const day = await ask({ title: L.markT, text: L.markQ(esc(PLAN()[b].fase)), ok: L.save, extra: `<select>${opts}</select>` });
       if (day) completeBlock(b, day);
     });
     app.querySelectorAll("[data-reopen]").forEach(el => el.onclick = async () => {
       const b = Number(el.dataset.reopen);
-      if (await ask({ title: "Desmarcar día", text: "Se desmarcan todas sus tareas y el calendario se vuelve a reorganizar.", ok: "Desmarcar" })) reopenBlock(b);
+      if (await ask({ title: L.unmarkT, text: L.unmarkQ, ok: L.unmark })) reopenBlock(b);
     });
     app.querySelectorAll("[data-term]").forEach(el => el.onclick = () => {
       const d = Number(el.dataset.term); S.term[d] ? delete S.term[d] : S.term[d] = true; save(); render();
@@ -195,97 +200,128 @@
     const sv = app.querySelector("#savior");
     if (sv) sv.onclick = async () => {
       if (S.savior) { S.savior = false; save(); render(); return; }
-      if (await ask({ title: "¿Has escapado?", text: "Marca Savior solo si has llegado a la lancha Zubr con el Alpha-1.", ok: "¡SAVIOR!" })) { S.savior = true; save(); render(); }
+      if (await ask({ title: L.escapedT, text: L.escapedQ, ok: L.savior })) { S.savior = true; save(); render(); }
     };
   }
 
   function progressBlock(b, d, t) {
-    const p = PLAN[b];
+    const p = PLAN()[b];
     const done = blockComplete(b);
-    const tagFor = k => k === "h" ? `<span class="tag">HIDEOUT</span>` : k === "c" ? `<span class="tag">TIMER</span>` : "";
+    const tagFor = k => k === "h" ? `<span class="tag">${L.tagH}</span>` : k === "c" ? `<span class="tag">${L.tagC}</span>` : "";
     const items = p.items.map(([k, txt], j) => `<div class="item ${S.checks[itemKey(b, j)] ? "on" : ""}" data-b="${b}" data-j="${j}"><span class="box"></span><span class="txt">${tagFor(k)}${esc(txt)}</span></div>`).join("");
     let flag = "";
-    if (done && S.done[b] < b + 1) flag = `<span class="pill">adelantado ${b + 1 - S.done[b]}d</span>`;
-    else if (!done && d > b + 1) flag = `<span class="pill">retrasado ${d - (b + 1)}d</span>`;
+    if (done && S.done[b] < b + 1) flag = `<span class="pill">${L.aheadPill(b + 1 - S.done[b])}</span>`;
+    else if (!done && d > b + 1) flag = `<span class="pill">${L.latePill(d - (b + 1))}</span>`;
     const btns = done
-      ? `<button data-reopen="${b}">Desmarcar</button>`
-      : `<button data-complete="${b}">${d > t ? "Ya lo he hecho" : "Marcar día hecho"}</button>`;
+      ? `<button data-reopen="${b}">${L.unmark}</button>`
+      : `<button data-complete="${b}">${d > t ? L.alreadyDone : L.markDay}</button>`;
     return `<div class="block ${done ? "isdone" : ""}">
-      <div class="label">Plan original: día ${b + 1} · ${esc(p.fase)}${flag}</div>
+      <div class="label">${L.original(b + 1, esc(p.fase))}${flag}</div>
       <div class="min">${esc(p.min)}</div>
       ${items}
       ${p.nota ? `<div class="note">${esc(p.nota)}</div>` : ""}
       <div class="actions">${btns}</div></div>`;
   }
 
-  function terminalBlock(d, t) {
+  function terminalBlock(d) {
     const on = !!S.term[d];
+    const T = D.TERMINAL;
     return `<div class="block">
-      <div class="label">Runs de Terminal</div>
-      <div class="min">Al menos un intento hoy.</div>
-      ${TERM.items.map(x => `<div class="item" style="cursor:default"><span class="txt">· ${esc(x)}</span></div>`).join("")}
-      <div class="note">${esc(TERM.nota)}</div>
-      <div class="actions"><button data-term="${d}">${on ? "✓ Intento hecho" : "Marcar intento hecho"}</button></div>
-      <div class="actions"><button id="savior" class="full" style="${S.savior ? "background:#fff;color:#000;font-weight:700" : ""}">${S.savior ? "SAVIOR ✓" : "He conseguido Savior"}</button></div>
+      <div class="label">${L.termRuns}</div>
+      <div class="min">${L.termMin}</div>
+      ${T.items.map(x => `<div class="item" style="cursor:default"><span class="txt">· ${esc(x)}</span></div>`).join("")}
+      <div class="note">${esc(T.nota)}</div>
+      <div class="actions"><button data-term="${d}">${on ? L.attemptDone : L.markAttempt}</button></div>
+      <div class="actions"><button id="savior" class="full" style="${S.savior ? "background:#fff;color:#000;font-weight:700" : ""}">${S.savior ? L.saviorOk : L.gotSavior}</button></div>
     </div>`;
   }
 
   function renderEvid() {
-    const n = EVID.filter((_, i) => S.evid[i]).length;
-    app.innerHTML = `<div class="wrap">${testBanner()}<div class="label">Kerman pide 8 de 9</div><h1>EVIDENCIAS ${n}/8</h1>
+    const E = D.EVIDENCIAS;
+    const n = E.filter((_, i) => S.evid[i]).length;
+    app.innerHTML = `<div class="wrap">${testBanner()}<div class="label">${L.evidSub}</div><h1>${L.evidTitle} ${n}/8</h1>
       <div class="bar"><i style="width:${n / 8 * 100}%"></i></div>
-      <div class="block">${EVID.map(([e, c], i) => `<div class="item ${S.evid[i] ? "on" : ""}" data-e="${i}"><span class="box"></span><span class="txt">${esc(e)}<br><span class="small muted">${esc(c)}</span></span></div>`).join("")}</div>
-      <p class="note">Batya (Agent network deployment report) se salta: pide acceso a Lightkeeper y subir skills.</p></div>`;
+      <div class="block">${E.map(([e, c], i) => `<div class="item ${S.evid[i] ? "on" : ""}" data-e="${i}"><span class="box"></span><span class="txt">${esc(e)}<br><span class="small muted">${esc(c)}</span></span></div>`).join("")}</div>
+      <p class="note">${L.batya}</p></div>`;
     bindBanner();
     app.querySelectorAll("[data-e]").forEach(el => el.onclick = () => { const i = el.dataset.e; S.evid[i] ? delete S.evid[i] : S.evid[i] = true; save(); render(); });
   }
 
   function renderTimers() {
-    app.innerHTML = `<div class="wrap">${testBanner()}<div class="label">Wiki oficial EFT</div><h1>TIMERS</h1>
-      <div class="card">${TIMERS.map(([a, b]) => `<div class="row"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join("")}</div></div>`;
+    app.innerHTML = `<div class="wrap">${testBanner()}<div class="label">${L.timersSub}</div><h1>TIMERS</h1>
+      <div class="card">${D.TIMERS.map(([a, b]) => `<div class="row"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join("")}</div></div>`;
     bindBanner();
   }
 
   function renderSettings() {
     const realOn = real.start != null;
-    app.innerHTML = `<div class="wrap stack">${testBanner()}<div class="label">Ajustes</div><h1>AJUSTES</h1>
+    app.innerHTML = `<div class="wrap stack">${testBanner()}<div class="label">${L.settingsSub}</div><h1>${L.settings}</h1>
       <div class="card">
-        <div class="row"><span>Modo</span><b>${mode === "test" ? "Prueba" : "Real"}</b></div>
-        <div class="row"><span>Contador de 30 días</span><b>${realOn ? "Activo desde " + fmt(real.start) : "No activado"}</b></div>
+        <div class="row"><span>${L.language}</span>${langSwitch()}</div>
+        <div class="row"><span>${L.mode}</span><b>${mode === "test" ? L.modeTest : L.modeReal}</b></div>
+        <div class="row"><span>${L.counter}</span><b>${realOn ? L.activeSince(fmt(real.start)) : L.notActivated}</b></div>
       </div>
-      ${mode === "test" ? `<button class="full" id="exitTest">Salir del modo prueba</button><button class="full" id="wipeTest">Borrar datos de prueba</button>` : `<button class="full" id="goTest">Abrir modo prueba</button>`}
-      <div class="label" style="margin-top:22px">Copia de seguridad</div>
-      <p class="small muted">Copia este texto y guárdalo. Si cambias de móvil o se borran los datos, pégalo y pulsa «Importar».</p>
+      ${mode === "test" ? `<button class="full" id="exitTest">${L.exitTest}</button><button class="full" id="wipeTest">${L.wipeTest}</button>` : `<button class="full" id="goTest">${L.goTest}</button>`}
+
+      <div class="label" style="margin-top:22px">${L.obs}</div>
+      <p class="small muted">${L.obsHelp}</p>
+      <button class="full" id="syncToggle" style="${sync.on ? "background:#fff;color:#000;font-weight:700" : ""}">${sync.on ? L.obsOn : L.obsOff}</button>
+      ${sync.on ? `<textarea id="ovl" readonly style="min-height:70px">${esc(overlayUrl())}</textarea>
+        <div class="actions" style="margin-top:0"><button id="copyOvl">${L.obsCopy}</button><button id="sendNow">${L.obsSend}</button></div>
+        <button class="full" id="newTopic">${L.obsNew}</button>` : ""}
+
+      <div class="label" style="margin-top:22px">${L.backup}</div>
+      <p class="small muted">${L.backupHelp}</p>
       <textarea id="bk">${esc(JSON.stringify(mode === "test" ? S : real))}</textarea>
-      <button class="full" id="imp">Importar</button>
-      ${realOn ? `<button class="full" id="wipeReal" style="margin-top:22px">Borrar progreso y desactivar el contador</button>` : ""}
+      <button class="full" id="imp">${L.import}</button>
+      ${realOn ? `<button class="full" id="wipeReal" style="margin-top:22px">${L.wipeReal}</button>` : ""}
     </div>`;
-    bindBanner();
+    bindBanner(); bindLang();
     const $ = id => app.querySelector("#" + id);
-    if ($("goTest")) $("goTest").onclick = () => { mode = "test"; S = Object.assign(blank(), store.get(KEY.test, {})); sel = null; save(); render(); };
-    if ($("exitTest")) $("exitTest").onclick = () => { mode = real.start ? "real" : null; S = real; sel = null; store.set(KEY.mode, mode); tab = "dia"; render(); };
-    if ($("wipeTest")) $("wipeTest").onclick = async () => { if (await ask({ title: "Borrar prueba", text: "Se borra solo el progreso del modo prueba.", ok: "Borrar" })) { S = blank(); save(); sel = null; render(); } };
+    if ($("goTest")) $("goTest").onclick = () => { mode = "test"; S = Object.assign(C.blank(), store.get(KEY.test, {})); sel = null; save(); render(); };
+    if ($("exitTest")) $("exitTest").onclick = () => { mode = real.start ? "real" : null; S = real; sel = null; store.set(KEY.mode, mode); tab = "dia"; pushSync(); render(); };
+    if ($("wipeTest")) $("wipeTest").onclick = async () => { if (await ask({ title: L.wipeTestT, text: L.wipeTestQ, ok: L.wipe })) { S = C.blank(); save(); sel = null; render(); } };
+    $("syncToggle").onclick = () => {
+      sync.on = !sync.on;
+      if (sync.on && !sync.topic) sync.topic = newTopic();
+      store.set(KEY.sync, sync); pushSync(true); render();
+    };
+    if ($("copyOvl")) $("copyOvl").onclick = async () => {
+      try { await navigator.clipboard.writeText(overlayUrl()); } catch { $("ovl").select(); document.execCommand("copy"); }
+      $("copyOvl").textContent = L.obsCopied;
+    };
+    if ($("sendNow")) $("sendNow").onclick = async () => { await pushSync(true); $("sendNow").textContent = L.obsSent; };
+    if ($("newTopic")) $("newTopic").onclick = async () => {
+      if (!(await ask({ title: L.obsNew, text: L.obsNewQ }))) return;
+      sync.topic = newTopic(); store.set(KEY.sync, sync); pushSync(true); render();
+    };
     $("imp").onclick = async () => {
-      let data; try { data = JSON.parse($("bk").value); } catch { await ask({ title: "Error", text: "El texto no es válido.", cancel: null }); return; }
-      if (!(await ask({ title: "Importar", text: "Se sustituye el progreso actual por el importado.", ok: "Importar" }))) return;
-      const n = Object.assign(blank(), data);
+      let data; try { data = JSON.parse($("bk").value); } catch { await ask({ title: L.error, text: L.importErr, cancel: null }); return; }
+      if (!(await ask({ title: L.import, text: L.importQ, ok: L.import }))) return;
+      const n = Object.assign(C.blank(), data);
       if (mode === "test") S = n; else { Object.keys(real).forEach(k => delete real[k]); Object.assign(real, n); S = real; if (!S.start) mode = null; }
       save(); sel = null; render();
     };
     if ($("wipeReal")) $("wipeReal").onclick = async () => {
-      if (!(await ask({ title: "¿Borrar todo?", text: "Se borra el progreso real y el contador vuelve a estar desactivado. No se puede deshacer.", ok: "Borrar todo" }))) return;
-      Object.keys(real).forEach(k => delete real[k]); Object.assign(real, blank()); store.del(KEY.real);
+      if (!(await ask({ title: L.wipeRealT, text: L.wipeRealQ, ok: L.wipeAll }))) return;
+      Object.keys(real).forEach(k => delete real[k]); Object.assign(real, C.blank()); store.del(KEY.real);
       mode = null; S = real; store.set(KEY.mode, null); tab = "dia"; sel = null; render();
     };
   }
 
   function render() {
+    document.documentElement.lang = lang;
     if (mode == null) return renderSetup();
     renderNav();
     ({ dia: renderDay, evid: renderEvid, timers: renderTimers, ajustes: renderSettings })[tab]();
   }
 
-  // Al volver a la app (p. ej. al día siguiente), recalcula el día.
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && tab === "dia") { sel = null; render(); } });
+  // Al volver a la app (p. ej. al día siguiente), recalcula el día y reenvía al overlay.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    pushSync();
+    if (tab === "dia") { sel = null; render(); }
+  });
   render();
+  pushSync(true);
 })();

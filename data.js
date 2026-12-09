@@ -1,7 +1,9 @@
 // Plan Savior – datos sacados de la wiki oficial de EFT (dic 2026).
 // Cada bloque es un "día de progreso". Los días 21–30 son de Terminal.
 // tipo de item: t = tarea, h = hideout, c = timer/crafteo que dejar corriendo
-window.PLAN = [
+window.DATA = window.DATA || {};
+window.DATA.es = {};
+window.DATA.es.PLAN = [
   {
     fase: "Tour",
     min: "Mechanic desbloqueado (Factory abierto). Accidental Witness activado.",
@@ -254,7 +256,7 @@ window.PLAN = [
   }
 ];
 
-window.TERMINAL = {
+window.DATA.es.TERMINAL = {
   fase: "Terminal",
   items: [
     "Intercom de Shoreline entre 21:00 y 06:00 (hora del juego), sin arma en la mano",
@@ -269,7 +271,7 @@ window.TERMINAL = {
   nota: "Si falla: nueva tarjeta (5 h 30 + 1 Blank RFID). Si mueres con el Alpha-1 te mandan otro por correo."
 };
 
-window.EVIDENCIAS = [
+window.DATA.es.EVIDENCIAS = [
   ["Audio tape with incriminating evidence", "Accidental Witness"],
   ["Transcript of conversation with Ms. A.", "—"],
   ["ARRS system specifications", "They Are Already Here"],
@@ -280,7 +282,7 @@ window.EVIDENCIAS = [
   ["Icebreaker archive data", "Boreas"]
 ];
 
-window.TIMERS = [
+window.DATA.es.TIMERS = [
   ["G-Wagon → Prapor", "30 min"],
   ["Objetos → Prapor", "3–5 h"],
   ["Transcripción → Prapor", "1–3 h"],

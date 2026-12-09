@@ -1,31 +1,38 @@
 # Savior 30 – Escape from Tarkov
 
-App minimalista (fondo negro y texto blanco) para seguir la ruta del final **Savior** en 30 días: 20 días de progreso y 10 de runs de Terminal.
+Minimal app (black background, white text) to follow the **Savior** ending route in 30 days: 20 progress days + 10 days of Terminal runs. Spanish and English (switch in Settings or on the start screen).
 
-- Al abrirla sale la configuración: puedes **probarla en modo prueba** (con un simulador de días) o pulsar el botón grande **INICIAR 30 DÍAS**, que te pide confirmación.
-- El contador cuenta desde el día en que lo iniciaste, aunque cierres la app.
-- Marca las tareas de cada día. Si te adelantas, pulsa **«Ya lo he hecho»** en un día futuro y elige qué día lo terminaste: el resto del calendario se reorganiza y ganas días de Terminal. Si vas tarde, lo pendiente se va moviendo y verás cuántos días de Terminal te quedan.
-- Funciona sin conexión y se puede instalar en el móvil.
-- El progreso se guarda en el móvil (en el navegador). En **Ajustes** tienes una copia de seguridad para exportarlo e importarlo.
+App mínima (fondo negro, texto blanco) para seguir la ruta del final **Savior** en 30 días. En español e inglés (se cambia en Ajustes o en la pantalla de inicio).
 
-## Subirla a GitHub Pages
+## Features / Funciones
 
-1. Crea un repositorio nuevo en GitHub (por ejemplo `savior30`). Puede ser público.
-2. Sube todos los archivos de esta carpeta a la raíz del repositorio (botón **Add file → Upload files**, arrastras la carpeta entera y **Commit changes**).
-3. Ve a **Settings → Pages**. En **Source** elige **Deploy from a branch**, rama `main` y carpeta `/ (root)`. Guarda.
-4. En uno o dos minutos tendrás la app en `https://TU-USUARIO.github.io/savior30/`.
+- Start screen with **test mode** (day simulator) and a big **START 30 DAYS** button with confirmation.
+- The counter goes by the day you pressed START, even if the app is closed.
+- Check tasks day by day. If you get ahead, tap **«Already done»** on a future day and pick the day you finished it: the rest of the calendar is rearranged and you gain Terminal days.
+- **OBS overlay** (`overlay.html`) showing the current day, today's objectives and total objectives, synced live with the app through ntfy.sh.
+- Works offline and installs on your phone. Backup export/import in Settings.
 
-## Instalarla en el móvil
+## OBS overlay
 
-- **Android (Chrome):** abre la URL → menú ⋮ → **Instalar aplicación** o **Añadir a pantalla de inicio**.
-- **iPhone (Safari):** abre la URL → botón Compartir → **Añadir a pantalla de inicio**.
+1. In the app: **Settings → OBS overlay → Turn on OBS sync**, then **Copy link**.
+2. In OBS: **Sources → + → Browser**, paste the link as the URL, width 400, height 260.
+3. Every checkbox you tick in the app updates the overlay within a couple of seconds.
 
-## Actualizarla
+The link contains a random code: anyone who has it can see your progress, so don't share it. **Generate a new link** creates a new one.
 
-Si cambias algún archivo, sube también `sw.js` con la versión cambiada (`savior30-v1` → `savior30-v2`) para que el móvil coja los cambios. Los datos guardados no se pierden.
+## Update the GitHub Pages site / Actualizar la web
 
-## Archivos
+1. Go to `https://github.com/<user>/savior30/upload/main`.
+2. Drag **all files and the `icons` folder** from this folder (GitHub overwrites the ones with the same name).
+3. **Commit changes** and wait 1–2 minutes.
+4. On the phone, close the app completely and open it again (if you still see the old version, open it twice).
 
-- `data.js`: el plan (tareas de cada día, evidencias y timers). Puedes editarlo.
-- `app.js`: la lógica (contador, marcado y reorganización).
-- `style.css`, `index.html`, `manifest.webmanifest`, `sw.js`, `icons/`.
+When you change files in the future, bump the version in `sw.js` (`savior30-v2` → `savior30-v3`) so phones pick up the changes. Saved progress is not lost.
+
+## Files
+
+- `data.js` / `data-en.js`: the plan in Spanish / English (same order in both).
+- `i18n.js`: interface texts.
+- `core.js`: shared logic (day counter, rearranging, overlay sync).
+- `app.js`: the app. `overlay.html`: the OBS overlay.
+- `index.html`, `style.css`, `manifest.webmanifest`, `sw.js`, `icons/`.

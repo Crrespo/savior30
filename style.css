@@ -73,3 +73,9 @@ nav button.on { color: var(--fg); font-weight: 700; }
 .dialog p { margin: 10px 0 18px; line-height: 1.45; color: var(--dim); }
 .dialog .actions button.primary { background: var(--fg); color: #000; font-weight: 700; }
 select { width: 100%; background: #000; color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; margin-bottom: 16px; }
+
+/* Idioma */
+.lang { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.lang button { border: none; border-radius: 0; padding: 6px 12px; font-size: 13px; color: var(--dim); }
+.lang button.on { background: var(--fg); color: #000; font-weight: 700; }
+.row .lang { margin: -4px 0; }

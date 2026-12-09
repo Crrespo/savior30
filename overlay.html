@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Savior 30 · Overlay</title>
+  <style>
+    html, body { margin: 0; background: transparent; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; overflow: hidden; }
+    .ovl { display: inline-block; padding: 18px 22px; background: rgba(0,0,0,.72); border: 2px solid #fff; border-radius: 16px; min-width: 300px; }
+    .top { font-size: 13px; letter-spacing: .22em; text-transform: uppercase; opacity: .7; }
+    .day { font-size: 56px; font-weight: 800; line-height: 1; margin: 6px 0 12px; letter-spacing: -.01em; }
+    .day span { opacity: .45; font-weight: 600; }
+    .row { display: flex; justify-content: space-between; gap: 24px; font-size: 20px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.25); }
+    .row b { font-variant-numeric: tabular-nums; }
+    .bar { height: 4px; background: rgba(255,255,255,.25); border-radius: 2px; margin-top: 10px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: #fff; }
+    .tag { display: inline-block; font-size: 11px; border: 1px solid #fff; border-radius: 10px; padding: 1px 8px; margin-left: 8px; vertical-align: 3px; letter-spacing: .1em; }
+    .msg { font-size: 16px; max-width: 420px; line-height: 1.4; }
+  </style>
+</head>
+<body>
+  <div class="ovl" id="o"></div>
+  <script src="data.js"></script>
+  <script src="core.js"></script>
+  <script>
+  (() => {
+    const C = window.Core;
+    const PLAN = window.DATA.es.PLAN; // solo se usa para contar objetivos (igual en ES y EN)
+    const q = new URLSearchParams(location.search);
+    const topic = q.get("t");
+    const TXT = {
+      es: { run: "Ruta Savior", day: "DÍA", today: "Objetivos de hoy", total: "Objetivos totales", term: "TERMINAL", test: "PRUEBA", savior: "SAVIOR ✓", wait: "Esperando datos de la app…", noTopic: "Falta el enlace de la app. Cópialo desde Ajustes → Overlay de OBS." },
+      en: { run: "Savior run", day: "DAY", today: "Today's objectives", total: "Total objectives", term: "TERMINAL", test: "TEST", savior: "SAVIOR ✓", wait: "Waiting for data from the app…", noTopic: "Missing app link. Copy it from Settings → OBS overlay." }
+    };
+    let lang = q.get("lang") === "en" ? "en" : "es";
+    const el = document.getElementById("o");
+    const KEY = "savior30-overlay-" + topic;
+    let last = null;
+    try { last = localStorage.getItem(KEY); } catch {}
+
+    function render() {
+      const T = TXT[lang];
+      if (!topic) { el.innerHTML = `<div class="msg">${T.noTopic}</div>`; return; }
+      const dec = last ? C.decode(last) : null;
+      if (!dec || (dec.mode === "real" && !dec.S.start)) { el.innerHTML = `<div class="msg">${T.wait}</div>`; return; }
+      if (dec.lang && !q.get("lang")) lang = dec.lang;
+      const L = TXT[lang];
+      const st = C.stats(dec.S, dec.mode, PLAN);
+      const tag = st.savior ? `<span class="tag">${L.savior}</span>` : st.isTerm ? `<span class="tag">${L.term}</span>` : "";
+      el.innerHTML = `
+        <div class="top">${L.run}${dec.mode === "test" ? ` · ${L.test}` : ""}</div>
+        <div class="day">${L.day} ${st.day}<span> / ${C.TOTAL}</span>${tag}</div>
+        <div class="row"><span>${L.today}</span><b>${st.todayDone}/${st.todayAll}</b></div>
+        <div class="row"><span>${L.total}</span><b>${st.totalDone}/${st.totalAll}</b></div>
+        <div class="bar"><i style="width:${st.totalDone / st.totalAll * 100}%"></i></div>`;
+    }
+
+    function accept(msg) {
+      if (!msg || !C.decode(msg)) return;
+      last = msg;
+      try { localStorage.setItem(KEY, msg); } catch {}
+      render();
+    }
+
+    render();
+    if (topic) {
+      // Último estado guardado en ntfy (por si el overlay se abre después de marcar cosas)
+      fetch(`${C.NTFY}${encodeURIComponent(topic)}/json?poll=1&since=latest`)
+        .then(r => r.text())
+        .then(txt => {
+          const lines = txt.trim().split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } });
+          const m = lines.filter(x => x && x.event === "message").pop();
+          if (m) accept(m.message);
+        }).catch(() => {});
+      // Actualizaciones en directo
+      const es = new EventSource(`${C.NTFY}${encodeURIComponent(topic)}/sse`);
+      es.onmessage = e => { try { const m = JSON.parse(e.data); if (m.event === "message") accept(m.message); } catch {} };
+    }
+    // Recalcula cada 30 s para que el día cambie a medianoche aunque no lleguen datos.
+    setInterval(render, 30000);
+  })();
+  </script>
+</body>
+</html>
